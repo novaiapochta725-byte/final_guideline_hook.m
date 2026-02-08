@@ -1,0 +1,97 @@
+name: Compile iOS Hook
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+  pull_request:
+
+jobs:
+  compile:
+    runs-on: macos-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      
+    - name: Setup Xcode
+      uses: maxim-lobanov/setup-xcode@v1
+      with:
+        xcode-version: latest-stable
+    
+    - name: Check for CydiaSubstrate
+      id: check_substrate
+      run: |
+        if [ -d "pool.app/Frameworks/CydiaSubstrate.framework" ]; then
+          echo "found=true" >> $GITHUB_OUTPUT
+          echo "CydiaSubstrate framework found"
+        else
+          echo "found=false" >> $GITHUB_OUTPUT
+          echo "CydiaSubstrate framework not found, will use runtime-only version"
+        fi
+    
+    - name: Compile hook (with CydiaSubstrate)
+      if: steps.check_substrate.outputs.found == 'true'
+      run: |
+        echo "Compiling final_guideline_hook.m with CydiaSubstrate..."
+        clang -arch arm64 \
+          -isysroot $(xcrun --show-sdk-path --sdk iphoneos) \
+          -F"pool.app/Frameworks/CydiaSubstrate.framework" \
+          -framework CydiaSubstrate \
+          -framework Foundation \
+          -dynamiclib \
+          -o GuidelineHook.dylib \
+          final_guideline_hook.m \
+          -miphoneos-version-min=12.0 \
+          -fobjc-arc
+        echo "Compilation successful!"
+        file GuidelineHook.dylib
+        ls -lh GuidelineHook.dylib
+    
+    - name: Compile hook (without CydiaSubstrate - runtime only)
+      if: steps.check_substrate.outputs.found == 'false'
+      run: |
+        echo "Compiling final_guideline_hook.m without CydiaSubstrate (using Objective-C runtime only)..."
+        clang -arch arm64 \
+          -isysroot $(xcrun --show-sdk-path --sdk iphoneos) \
+          -framework Foundation \
+          -dynamiclib \
+          -o GuidelineHook.dylib \
+          final_guideline_hook.m \
+          -miphoneos-version-min=12.0 \
+          -fobjc-arc
+        echo "Compilation successful!"
+        file GuidelineHook.dylib
+        ls -lh GuidelineHook.dylib
+    
+    - name: Upload artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: GuidelineHook.dylib
+        path: GuidelineHook.dylib
+        retention-days: 30
+        if-no-files-found: error
+    
+    - name: Create release info
+      run: |
+        echo "## GuidelineHook.dylib Compiled Successfully ✅" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "**Hook File:** final_guideline_hook.m" >> $GITHUB_STEP_SUMMARY
+        echo "**Target Method:** setHideGuidelinesMode" >> $GITHUB_STEP_SUMMARY
+        echo "**Architecture:** ARM64" >> $GITHUB_STEP_SUMMARY
+        echo "**Platform:** iOS" >> $GITHUB_STEP_SUMMARY
+        echo "**Minimum iOS Version:** 12.0" >> $GITHUB_STEP_SUMMARY
+        if [ "${{ steps.check_substrate.outputs.found }}" == "true" ]; then
+          echo "**Compiled with:** CydiaSubstrate" >> $GITHUB_STEP_SUMMARY
+        else
+          echo "**Compiled with:** Objective-C Runtime only" >> $GITHUB_STEP_SUMMARY
+        fi
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "### 📥 Download" >> $GITHUB_STEP_SUMMARY
+        echo "Download GuidelineHook.dylib from the Actions tab above." >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "### 🎯 What This Hook Does" >> $GITHUB_STEP_SUMMARY
+        echo "- Intercepts setHideGuidelinesMode method" >> $GITHUB_STEP_SUMMARY
+        echo "- Prevents guideline hiding in Lucky Shot mode" >> $GITHUB_STEP_SUMMARY
+        echo "- Keeps trajectory visible for all game modes" >> $GITHUB_STEP_SUMMARY
+

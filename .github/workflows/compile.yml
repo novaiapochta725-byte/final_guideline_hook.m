@@ -94,4 +94,3 @@ jobs:
         echo "- Intercepts setHideGuidelinesMode method" >> $GITHUB_STEP_SUMMARY
         echo "- Prevents guideline hiding in Lucky Shot mode" >> $GITHUB_STEP_SUMMARY
         echo "- Keeps trajectory visible for all game modes" >> $GITHUB_STEP_SUMMARY
-
